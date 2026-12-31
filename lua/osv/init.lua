@@ -762,35 +762,54 @@ function M.prepare_attach(blocking)
 
 
     if type(ref) == "number" then
-  		local a = 1
-  		local frame = ref
-  		while true do
-  		  local ln, lv = debug.getlocal(frame, a)
-  		  if not ln then
-  		    break
-  		  end
+      local frame = ref
+      local info = debug.getinfo(frame, "f")
+      local func = info and info.func
+      local index, upvalue
+      if func then
+        local i = 1
+        while true do
+          local name = debug.getlocal(frame, i)
+          if not name then break end
+          if name == args.name then
+            index = i
+          end
+          i = i + 1
+        end
+        if not index then
+          i = 1
+          while true do
+            local name = debug.getupvalue(func, i)
+            if not name then break end
+            if name == args.name then
+              index, upvalue = i, true
+              break
+            end
+            i = i + 1
+          end
+        end
+      end
 
-  			if ln == args.name then
-  				local succ, f = pcall(loadstring, "return " .. args.value)
-  				if succ and f then
-  					local val = f()
-  					body.value = tostring(val)
-  					body.type = type(val)
-  					if type(val) == "table" then
-  						vars_ref[vars_id] = val
-  						body.variablesReference = vars_id
-  						vars_id = vars_id + 1
-  					else
-  						body.variablesReference = 0
-  					end
-
-  					debug.setlocal(frame, a, val)
-
-  				end
-  		  end
-  		  a = a + 1
-  		end
-
+      if index then
+        local succ, f = pcall(loadstring, "return " .. args.value)
+        if succ and f then
+          local val = f()
+          body.value = tostring(val)
+          body.type = type(val)
+          if type(val) == "table" then
+            vars_ref[vars_id] = val
+            body.variablesReference = vars_id
+            vars_id = vars_id + 1
+          else
+            body.variablesReference = 0
+          end
+          if upvalue then
+            debug.setupvalue(func, index, val)
+          else
+            debug.setlocal(frame, index, val)
+          end
+        end
+      end
   	elseif type(ref) == "table" then
   		local succ, val = pcall(loadstring, "return " .. args.value)
   		if succ and f then

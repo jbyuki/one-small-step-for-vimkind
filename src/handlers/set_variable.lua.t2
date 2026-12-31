@@ -21,23 +21,45 @@ function handlers.setVariable(request)
 end
 
 ;; set variable in frame
-local a = 1
 local frame = ref
-while true do
-  local ln, lv = debug.getlocal(frame, a)
-  if not ln then
-    break
+local info = debug.getinfo(frame, "f")
+local func = info and info.func
+local index, upvalue
+if func then
+  local i = 1
+  while true do
+    local name = debug.getlocal(frame, i)
+    if not name then break end
+    if name == args.name then
+      index = i
+    end
+    i = i + 1
   end
+  if not index then
+    i = 1
+    while true do
+      local name = debug.getupvalue(func, i)
+      if not name then break end
+      if name == args.name then
+        index, upvalue = i, true
+        break
+      end
+      i = i + 1
+    end
+  end
+end
 
-	if ln == args.name then
-		local succ, f = pcall(loadstring, "return " .. args.value)
-		if succ and f then
-			local val = f()
-			; fill set variable response body
-			; set local variable value
-		end
+if index then
+  local succ, f = pcall(loadstring, "return " .. args.value)
+  if succ and f then
+    local val = f()
+    ; fill set variable response body
+    if upvalue then
+      debug.setupvalue(func, index, val)
+    else
+      debug.setlocal(frame, index, val)
+    end
   end
-  a = a + 1
 end
 
 ;; set variable variables
@@ -53,9 +75,6 @@ if type(val) == "table" then
 else
 	body.variablesReference = 0
 end
-
-;; set local variable value
-debug.setlocal(frame, a, val)
 
 ;; set variable in table
 local succ, val = pcall(loadstring, "return " .. args.value)
